@@ -1,7 +1,7 @@
 # Long trendkövetés: tesztelési terv
 
-**Állapot: TERVEZET, jóváhagyásra vár. Eredmény még nem készült.**
-Jóváhagyás után ez a fájl commitolva rögzül. Későbbi eltérés csak indoklással, külön "Eltérések" részben.
+**Állapot: JÓVÁHAGYVA (2026-12-29), rögzítve az első eredmény előtt.**
+Későbbi eltérés csak indoklással, külön "Eltérések" részben.
 
 ## 1. Hipotézis
 
@@ -44,7 +44,21 @@ A kért 1-3 napos tartás és a nagy futások elkapása ellentmondhat egymásnak
 **Stop teljesülése:** ha a napi mélypont eléri a stopot, a zárás a stopáron történik; ha a nyitó már alatta van, a nyitón.
 A követő stop csak napi záráskor változik, ezért napon belüli sorrendet nem kell feltételezni.
 
-**Költség (feltételezés):** 0,05% taker oldalanként; csúszás 0,025% belépéskor és időalapú zárásnál, 0,10% stopnál.
+**Díj (jóváhagyáskor módosítva: OKX és KuCoin a Binance helyett), alapszintű felhasználó:**
+
+| Tőzsde | Maker | Taker | Forrás (2026-12-29) |
+|---|---|---|---|
+| OKX | 0,020% | **0,050%** | okx.com/en-eu/fees, Futures fül, "Regular user" |
+| KuCoin | 0,020% | **0,060%** | api-futures.kucoin.com/api/v1/contracts/active, mind a 716 USDT-kontraktus |
+
+Minden megbízás piaci áras, ezért **a döntés a taker díjjal számol**, tőzsdénként külön. A maker díj csak tájékoztató
+felső becslés: azt feltételezi, hogy minden limitáras belépés és időalapú zárás csúszás nélkül teljesül, ami kitörésnél nem reális.
+A mostani díjat a teljes múltra alkalmazzuk.
+
+**Csúszás (feltételezés):** 0,025% belépéskor és időalapú zárásnál, 0,10% stopnál.
+
+**Az árak és a funding továbbra is Binance-adatok.** Az OKX és a KuCoin ára, fundingja és kínálata eltérhet. A 2026. júniusi
+top 40-be került 53 coinból 2026 decemberében az OKX-en 7, a KuCoinon 2 nem szerepelt.
 
 ## 4. Viszonyítási alapok
 
@@ -106,3 +120,11 @@ kb. 80% eséllyel lenne pozitív, a teljesen értéktelen stratégia is 50% esé
 
 Jövőbeli adat nem változtat korábbi jelet; stop, réses nyitó, 3. napi zárás és kivezetés kézzel számolt példán;
 beültetett trend megtalálása; véletlen árakon nincs alfa; a kitettségi korlát sosem sérül.
+
+## 11. Pontosítások a kódoláskor (eredmény előtt)
+
+- A tőzsdénként négy ítélet (A/B x OKX/KuCoin) nem négy független próba: ugyanazok a kötések, csak a díj más.
+- A kilépés napján a teljes napi fundingot felszámítjuk.
+- A véletlen coin sorsolható ugyanarra a coinra is, amelyet a stratégia választott.
+- A 6. feltétel ugyanazokat a kötéseket hasonlítja össze, 1 órával későbbi belépéssel; csak pozitív átlagos R mellett teljesülhet.
+- A napi zárón felszabaduló hely már a következő nyitón használható.
