@@ -1,0 +1,39 @@
+# Perpetual ranker (OKX, KuCoin)
+
+Lists which USDT perpetuals are cheap to trade relative to how much they move. Public data only:
+no API key, no orders. Needs Python 3.12+, nothing else.
+
+    python ranker.py                          # both exchanges, 3 days, 1000 USDT orders
+    python ranker.py --venue okx --days 2 --order 5000
+    python ranker.py --side short             # signed funding, when you already know the direction
+    python -m pytest                          # tests (needs pytest)
+
+A run takes under two minutes. Results go to `output/okx.json`, `output/kucoin.json` and matching CSV files.
+The exit code is 1, and no new file is written for that exchange, if the data is incomplete; a bot should
+therefore also check `time` in the JSON before using it.
+
+## Method
+
+1. **Filter:** live crypto USDT perpetuals, listed for 90+ days, top 40 by 30-day median turnover (chosen among the
+   120 largest by 24h volume). Stocks, commodities, gold tokens and stablecoins are out. So is any
+   coin with daily volatility above 10%.
+2. **Score**, lowest first:
+
+       cost ratio = (2 * (taker + slippage) + days * |funding per day|) / (daily volatility * sqrt(days))
+
+   Slippage is the median of three order book snapshots for the given order size. Funding is the 7-day mean.
+   Volatility is the 30-day standard deviation of daily log returns, complete UTC days only.
+3. **Picks (`*`):** the best 5, skipping any whose 30-day rank correlation with a better pick exceeds 0.8.
+4. **Size:** equity share at which one standard deviation over the holding period moves equity by 1%, at most 25%.
+
+## What it does not do
+
+- **It gives no direction and no expected profit.** The momentum rankers tested in `../research` failed.
+- The 10% volatility limit and the 0.8 correlation limit are judgement, not tested optima. Without the first,
+  a coin that had just lost 97% in a day ranked first on KuCoin (EVAA, December 2026).
+- The size ignores jumps. It is not a stop and not a leverage recommendation.
+- Order books are read now; at your trading time they may be thinner.
+- OKX does not publish fees in its public API, so 0.05% (regular user, EU page, 2026-12-29) is built in. Check your
+  own with `--taker`. KuCoin's fee is read from its API.
+- KuCoin's daily candles show roughly half the turnover of its 24h figure. The reason is unknown; the candle
+  figure is used throughout, so the order is consistent but the KuCoin volumes may be understated.
