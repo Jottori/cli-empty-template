@@ -8,6 +8,7 @@ direction or profit. Public market data only: no API key, no orders. Standard li
 """
 import argparse
 import csv
+import http.client
 import json
 import math
 import statistics as st
@@ -58,7 +59,7 @@ def get(url, ok, throttle, tries=4, **query):
             error = f"{body.get('code')} {body.get('msg')}"
         except urllib.error.HTTPError as e:
             error = f"HTTP {e.code}"
-        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as e:
+        except (OSError, http.client.HTTPException, json.JSONDecodeError) as e:  # incl. dropped connections
             error = str(e)
         if k < tries - 1:
             time.sleep(2**k)

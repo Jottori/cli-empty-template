@@ -8,6 +8,7 @@ backtest; the journal checks execution and real costs, it cannot show that the r
     python paper.py --report   # results so far
 """
 import argparse
+import contextlib
 import json
 import math
 import os
@@ -195,12 +196,40 @@ def save(path, j):
     os.replace(tmp, path)  # never leaves a half-written journal
 
 
+@contextlib.contextmanager
+def only_one_run(folder, stale=1800):
+    """Two runs at once would overwrite each other's journal. Yields False if another run is active."""
+    folder.mkdir(parents=True, exist_ok=True)
+    lock = folder / "run.lock"
+    if lock.exists() and time.time() - lock.stat().st_mtime > stale:  # left behind by a crash or power cut
+        lock.unlink(missing_ok=True)
+    try:
+        lock.touch(exist_ok=False)
+    except FileExistsError:
+        yield False
+        return
+    try:
+        yield True
+    finally:
+        lock.unlink(missing_ok=True)
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--venue", choices=["okx", "kucoin", "both"], default="both")
     p.add_argument("--report", action="store_true", help="print results only; no network")
     p.add_argument("--dir", type=Path, default=Path(__file__).parent / "journal")
     a = p.parse_args(argv)
+    if a.report:
+        return run(a)
+    with only_one_run(a.dir) as free:
+        if not free:
+            print("another run is active; nothing done")
+            return 0
+        return run(a)
+
+
+def run(a):
     failed = False
     for cls in {"okx": [rk.OKX], "kucoin": [rk.KuCoin], "both": [rk.OKX, rk.KuCoin]}[a.venue]:
         path = a.dir / f"{cls.name.lower()}.json"

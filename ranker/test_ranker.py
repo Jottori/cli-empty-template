@@ -131,3 +131,18 @@ def test_only_negative_funding_received_by_a_long_is_cut():
 
 def test_lasting_share_is_interpolated_and_bounded():
     assert [rk.lasting_share(d) for d in (0.5, 3, 5, 7, 14, 60)] == pytest.approx([0.49, 0.49, 0.47, 0.45, 0.40, 0.40])
+
+
+def test_dropped_connection_is_retried_then_reported(monkeypatch):
+    import http.client
+    calls = []
+
+    def drop(*a, **k):
+        calls.append(1)
+        raise http.client.RemoteDisconnected("closed")
+
+    monkeypatch.setattr(rk.urllib.request, "urlopen", drop)
+    monkeypatch.setattr(rk.time, "sleep", lambda s: None)
+    with pytest.raises(rk.DataError, match="closed"):
+        rk.get("https://example.invalid", "0", rk.Throttle(0))
+    assert len(calls) == 4

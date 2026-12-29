@@ -1,5 +1,5 @@
 import json
-import math
+import os
 
 import pytest
 
@@ -121,3 +121,15 @@ def test_settled_trades_survive_a_failed_entry_part(tmp_path, monkeypatch):
     assert pp.main(["--venue", "okx", "--dir", str(tmp_path)]) == 1
     j = json.loads((tmp_path / "fake.json").read_text())
     assert j["trades"][0]["status"] == "closed" and not j["runs"]
+
+
+def test_second_run_waits_its_turn_and_old_lock_is_ignored(tmp_path, capsys):
+    with pp.only_one_run(tmp_path) as first:
+        assert first and pp.main(["--dir", str(tmp_path)]) == 0
+        assert "another run is active" in capsys.readouterr().out and not (tmp_path / "okx.json").exists()
+    with pp.only_one_run(tmp_path) as again:
+        assert again
+    (tmp_path / "run.lock").touch()
+    os.utime(tmp_path / "run.lock", (0, 0))
+    with pp.only_one_run(tmp_path) as after_crash:
+        assert after_crash

@@ -75,6 +75,15 @@ from zero needs about 9900 trades, roughly 28 years.
   volatility limit, and the exchange's own prices and coins.
 
 The journal is `journal/okx.json` and `journal/kucoin.json`. Running twice a day is safe: entries are decided once.
-Keep the files somewhere permanent. Example cron line for a machine set to UTC:
 
-    5 0 * * * cd /path/to/ranker && python3 paper.py >> paper.log 2>&1
+## Automatic runs on your own computer
+
+    python autorun.py install     # Linux, macOS or Windows; every hour at minute 5
+    python autorun.py status
+    python autorun.py remove      # keeps the journal
+
+The computer must be on, awake and online at some point between 00:05 and 02:00 UTC, or that day's signals are
+missed. Output goes to `journal/paper.log`. The schedule stores the path of this folder and of the Python that ran
+`install`: after moving either, install again. Run it on one computer only, or you get two separate journals.
+
+On macOS keep this folder outside Desktop, Documents and Downloads: background jobs may be denied access there.
