@@ -50,3 +50,31 @@ Binance 2023-24. On 2025 to June 2026 they cut the mean absolute error for such 
   own with `--taker`. KuCoin's fee is read from its API.
 - KuCoin's daily candles show roughly half the turnover of its 24h figure. The reason is unknown; the candle
   figure is used throughout, so the order is consistent but the KuCoin volumes may be understated.
+
+# Paper journal (`paper.py`)
+
+Follows the 20-day breakout rule on paper, once per exchange, with real order book prices. No orders.
+
+    python paper.py            # once a day, between 00:00 and 02:00 UTC
+    python paper.py --report   # results only
+
+**The rule failed its backtest** (`../research/trend_long/RESULTS.md`). The journal shows whether signals, prices and
+costs behave as assumed. It cannot show that the rule makes money: telling the backtest's +0.024 R per trade
+from zero needs about 9900 trades, roughly 28 years.
+
+- **Entry:** last daily close is the highest of 20, among the coins `ranker.py` ranks (so not above 10% daily
+  volatility). At most 5 positions; if more signal, the cheapest to trade first. The buy price is
+  read from the order book for the actual size.
+- **Exit:** stop 2 daily sigmas below entry, checked on hourly candles, else the third daily close.
+- **Size:** 1% of paper equity at the stop, at most 25% per coin. Fees, funding and slippage are charged; the slippage of
+  a stop (0.10%) is assumed, that of a timed exit is taken equal to the entry's.
+- **Control:** each signal is paired with a random ranked coin under the same rules.
+- **Missed days stay missed.** After 02:00 UTC the signal is logged but not entered, and days without a run are
+  counted, never filled in afterwards. Open trades are still settled from past candles.
+- Differences from the backtest: entry some minutes after the open, order by cost instead of momentum, the 10%
+  volatility limit, and the exchange's own prices and coins.
+
+The journal is `journal/okx.json` and `journal/kucoin.json`. Running twice a day is safe: entries are decided once.
+Keep the files somewhere permanent. Example cron line for a machine set to UTC:
+
+    5 0 * * * cd /path/to/ranker && python3 paper.py >> paper.log 2>&1
