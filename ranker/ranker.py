@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Rank USDT perpetuals on OKX and KuCoin by how much of the expected move trading costs eat.
 
-    cost ratio = (2 * (taker fee + slippage) + days * funding per day) / (daily volatility * sqrt(days))
+    cost ratio = (2 * (taker fee + slippage) + days * expected funding per day) / (daily volatility * sqrt(days))
 
 Lowest is best. It says where trading is cheap relative to movement. It does NOT predict
 direction or profit. Public market data only: no API key, no orders. Standard library only.
@@ -200,8 +200,36 @@ def slippage(book, notional):
     return sum(cost) / 2
 
 
+# Share of a negative 7-day mean funding that typically (median) lasts over the next h days. Fitted on Binance
+# 2023-24, confirmed on 2025 to June 2026: ../research/binance_ic/funding_decay.py
+NEGATIVE_FUNDING_LASTS = [(3, 0.49), (7, 0.45), (14, 0.40)]
+
+
+def lasting_share(days):
+    points = NEGATIVE_FUNDING_LASTS
+    if days <= points[0][0]:
+        return points[0][1]
+    for (d0, k0), (d1, k1) in zip(points, points[1:]):
+        if days <= d1:
+            return k0 + (k1 - k0) * (days - d0) / (d1 - d0)
+    return points[-1][1]
+
+
+def funding_cost(funding, days, side):
+    """Funding per day the position is expected to pay; negative means it receives.
+
+    Only negative funding received by a long is cut. Positive funding showed no gain from a correction, and
+    funding we pay stays whole: on average more of it lasts than the median says, with rare very large values.
+    """
+    if side == "any":
+        return abs(funding)
+    if side == "short":
+        return -funding
+    return funding * lasting_share(days) if funding < 0 else funding
+
+
 def cost_ratio(taker, slip, funding, vol, days, side):
-    paid = {"any": abs(funding), "long": funding, "short": -funding}[side]
+    paid = funding_cost(funding, days, side)
     cost = 2 * (taker + slip) + days * paid
     return cost, cost / (vol * math.sqrt(days))
 
@@ -286,7 +314,8 @@ def rank(venue, cfg, now=None, pause=2.0):
         cost, ratio = cost_ratio(c.taker, slip, fund, vol, cfg.days, cfg.side)
         rets[c.symbol] = r
         return {"venue": c.venue, "symbol": c.symbol, "coin": c.coin, "cost_ratio": ratio, "cost": cost, "taker": c.taker,
-                "slippage": slip, "funding_per_day": fund, "daily_vol": vol, "median_turnover": median_turnover(c, now),
+                "slippage": slip, "funding_per_day": fund,
+                "expected_funding_cost": funding_cost(fund, cfg.days, cfg.side), "daily_vol": vol, "median_turnover": median_turnover(c, now),
                 "position": min(cfg.risk / (vol * math.sqrt(cfg.days)), cfg.max_position), "pick": False, "note": ""}
 
     rows = sorted((r for _, r in attempt(measure, top) if r), key=lambda r: r["cost_ratio"])
@@ -299,11 +328,11 @@ def rank(venue, cfg, now=None, pause=2.0):
 
 
 def show(rows, n):
-    print(f"{'#':>3} {'':1} {'coin':<10}{'cost/move':>10}{'cost':>8}{'slip':>8}{'fund/day':>10}{'vol/day':>9}{'volume M$':>11}{'size':>7}  note")
+    print(f"{'#':>3} {'':1} {'coin':<10}{'cost/move':>10}{'cost':>8}{'slip':>8}{'fund/day':>10}{'exp.pay':>9}{'vol/day':>9}{'volume M$':>11}{'size':>7}  note")
     for r in rows:
         if r["rank"] <= n or r["pick"]:
             print(f"{r['rank']:>3} {'*' if r['pick'] else '':1} {r['coin']:<10}{r['cost_ratio']:>10.2%}{r['cost']:>8.3%}{r['slippage']:>8.3%}"
-                  f"{r['funding_per_day']:>10.3%}{r['daily_vol']:>9.2%}{r['median_turnover'] / 1e6:>11.1f}{r['position']:>7.1%}  {r['note']}")
+                  f"{r['funding_per_day']:>10.3%}{r['expected_funding_cost']:>9.3%}{r['daily_vol']:>9.2%}{r['median_turnover'] / 1e6:>11.1f}{r['position']:>7.1%}  {r['note']}")
 
 
 def main(argv=None):

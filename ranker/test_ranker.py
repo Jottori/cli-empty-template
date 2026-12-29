@@ -11,7 +11,7 @@ TODAY = NOW - NOW % rk.DAY
 def test_cost_ratio_by_hand():
     cost, ratio = rk.cost_ratio(0.0005, 0.0002, -0.001, 0.05, 4, "any")
     assert cost == pytest.approx(0.0014 + 0.004) and ratio == pytest.approx(0.0054 / 0.1)
-    assert rk.cost_ratio(0.0005, 0.0002, -0.001, 0.05, 4, "long")[0] == pytest.approx(0.0014 - 0.004)
+    assert rk.cost_ratio(0.0005, 0.0002, -0.001, 0.05, 4, "long")[0] == pytest.approx(0.0014 - 0.004 * 0.48)
     assert rk.cost_ratio(0.0005, 0.0002, -0.001, 0.05, 4, "short")[0] == pytest.approx(0.0014 + 0.004)
 
 
@@ -119,3 +119,15 @@ def test_correlation_ignores_one_shared_crash_day():
     b = {d: math.cos(5 * d) / 50 for d in range(30)}
     a[29], b[29] = -3.5, -0.3
     assert abs(rk.correlation(a, b)) < 0.5
+
+
+def test_only_negative_funding_received_by_a_long_is_cut():
+    assert rk.funding_cost(-0.001, 7, "long") == pytest.approx(-0.00045)
+    assert rk.funding_cost(-0.001, 7, "short") == 0.001
+    assert rk.funding_cost(0.001, 7, "long") == 0.001
+    assert rk.funding_cost(0.001, 7, "short") == -0.001
+    assert rk.funding_cost(-0.001, 7, "any") == 0.001
+
+
+def test_lasting_share_is_interpolated_and_bounded():
+    assert [rk.lasting_share(d) for d in (0.5, 3, 5, 7, 14, 60)] == pytest.approx([0.49, 0.49, 0.47, 0.45, 0.40, 0.40])

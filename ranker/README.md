@@ -19,12 +19,25 @@ therefore also check `time` in the JSON before using it.
    coin with daily volatility above 10%.
 2. **Score**, lowest first:
 
-       cost ratio = (2 * (taker + slippage) + days * |funding per day|) / (daily volatility * sqrt(days))
+       cost ratio = (2 * (taker + slippage) + days * expected funding per day) / (daily volatility * sqrt(days))
 
-   Slippage is the median of three order book snapshots for the given order size. Funding is the 7-day mean.
+   Slippage is the median of three order book snapshots for the given order size. Funding is the 7-day mean,
+   corrected as below.
    Volatility is the 30-day standard deviation of daily log returns, complete UTC days only.
 3. **Picks (`*`):** the best 5, skipping any whose 30-day rank correlation with a better pick exceeds 0.8.
 4. **Size:** equity share at which one standard deviation over the holding period moves equity by 1%, at most 25%.
+
+## Funding correction
+
+Funding is paid in full in the score, but **negative funding received by a long is cut** to 49% for holding up to
+3 days, 45% at 7 and 40% at 14 or more, because strongly negative funding fades quickly. The shares are medians from
+Binance 2023-24. On 2025 to June 2026 they cut the mean absolute error for such coins by 30% at 7 days
+(`../research/binance_ic/funding_decay.py`).
+
+- With `--side any` the full size of the funding counts as a cost, because the direction is unknown.
+- Positive funding received by a short is **not** cut: the 2023-24 fit gave no reason to. In 2025-26 the
+  median share that lasted 7 days was 78%, so long-held shorts can still look somewhat too cheap.
+- It is fitted on Binance; OKX and KuCoin were not checked. One coin can differ widely from the median.
 
 ## What it does not do
 
