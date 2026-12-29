@@ -1,0 +1,11 @@
+,A_OKX,A_KuCoin,B_OKX,B_KuCoin
+1_alpha,False,False,False,False
+2_random_coin,False,False,False,False
+3_stability,False,False,False,False
+4_concentration,False,False,False,False
+5_double_cost,False,False,False,False
+6_late_entry,True,True,False,False
+7_drawdown,False,False,False,False
+8_neighbours,False,False,False,False
+GO,False,False,False,False
+RANKER,False,False,False,False
