@@ -78,3 +78,10 @@ fact (threshold 2.87), 2020-21 supplied about 73% of it, 2023-25 lost money, a o
     python measure.py           # planned tests
     python explore.py           # post hoc
     pytest
+
+## Descriptive: risk and cost are predictable (`tradability.py`)
+
+Not a planned test. Mean daily rank correlation within the top 40, known value against the next 3 days:
+volume 0.82, funding 0.60, absolute daily return 0.46, cost relative to movement 0.40. Direction is not:
+0.04, with the wrong sign for a cost ranker (cheap-to-trade coins are the volatile ones, and their typical
+return was slightly lower). A ranker can therefore choose where trading is cheap, not where it is profitable.

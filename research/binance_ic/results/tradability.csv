@@ -1,0 +1,7 @@
+,rank_corr,t,min_year,max_year,days
+volatility -> size of the 3-day move,0.2828,31.7216,0.1543,0.4273,2237.0
+"volatility -> mean absolute daily return, next 3 days",0.4554,42.0684,0.2969,0.6086,2237.0
+"30d median volume -> volume, next 3 days",0.8149,166.8951,0.7621,0.8733,2237.0
+"7d mean funding -> funding, next 3 days",0.6045,77.1399,0.5441,0.7069,2237.0
+cost / volatility -> realised cost / realised |r|,0.3953,44.9538,0.3268,0.4497,2237.0
+cost / volatility -> 3-day return (direction),0.0438,5.2446,0.0082,0.0755,2237.0
