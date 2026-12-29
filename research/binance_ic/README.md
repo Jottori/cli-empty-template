@@ -33,3 +33,48 @@ positive in that direction. M_3, M_7 and M37 must be positive (momentum); M_1 ma
 
 **Descriptive only, not part of the rule:** entry delayed by one day, raw instead of residual
 returns, and contracts ranked 41-150 by volume.
+
+## Result: NO-GO
+
+No signal passed at any horizon. The holdout (July 2026 onward) was not downloaded or opened.
+Sample: 2,239 daily cross-sections, 283 instruments ever in the top 40, 56 of them gone by the end.
+
+| Signal | H | Spearman IC | t | Pearson IC (needs 0.023) |
+|---|---|---|---|---|
+| M1 | 1 | -0.026 | -5.5 | -0.007 |
+| M3 | 1 | -0.034 | -7.0 | -0.003 |
+| M7 | 1 | -0.035 | -7.5 | 0.004 |
+| M37 | 1 | -0.039 | -8.2 | 0.001 |
+| M37 | 3 | -0.032 | -4.7 | 0.005 |
+
+- Ranks point to reversal, not momentum, at every signal and horizon. The sign flipped in 2026.
+- The reversal book still loses money before costs, so the rank effect is not tradable this way.
+- The Pearson IC is indistinguishable from zero, so sizing by `IC * sigma * z` has no support here.
+
+All tables are in `results/`.
+
+### Post hoc (`explore.py`, not part of the plan)
+
+The strongest octile of M37 has a next-day residual return of -62 bps at the median but +16 bps at
+the mean: most strong coins fade, a few keep running. Rank IC sees the first, a portfolio the second.
+The momentum-direction book therefore had a positive net return, best at M37 H=1: 20.9 bps a day on
+1 long + 1 short, Sharpe 0.88, t = 2.2. It is not evidence of an edge: it is the best of 12 tried after the
+fact (threshold 2.87), 2020-21 supplied about 73% of it, 2023-25 lost money, a one-day entry delay cuts it to
+5.6 bps, and the drawdown reached 172% of one leg's notional.
+
+### Limits
+
+- Costs are assumed (7.5 bps per side), not measured; market impact and liquidation are not modelled.
+- Weights are reset daily without charging for drift. Returns are summed, not compounded.
+- The non-coin exclusion list is manual, because `exchangeInfo` was unavailable from the test machine.
+- The decision rule took the portfolio direction from the rank IC. With returns this skewed that was a poor
+  choice; a new plan should test the portfolio mean directly.
+
+## Run
+
+    pip install -r requirements.txt
+    python download.py          # about 7 minutes
+    python measure.py --audit   # data checks
+    python measure.py           # planned tests
+    python explore.py           # post hoc
+    pytest
