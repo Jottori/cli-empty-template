@@ -181,13 +181,13 @@ def funding_per_day(events, now):
     return sum(r for _, r in recent) / 7
 
 
-def slippage(book, notional):
-    """Mean one-way cost against the mid price of buying and selling `notional` USDT."""
+def slippage(book, notional, action="both"):
+    """One-way cost against the mid price of trading `notional` USDT; "both" is the mean of buying and selling."""
     bids, asks = book
     if not bids or not asks or bids[0][0] >= asks[0][0]:
         raise DataError("empty or crossed order book")
     mid, cost = (bids[0][0] + asks[0][0]) / 2, []
-    for side in (bids, asks):
+    for side in {"both": (bids, asks), "buy": (asks,)}[action]:
         left, coins = notional, 0.0
         for price, qty in side:
             take = min(left, price * qty)
@@ -198,7 +198,7 @@ def slippage(book, notional):
         else:
             raise DataError(f"order book too thin for {notional:g} USDT")
         cost.append(abs(notional / coins / mid - 1))
-    return sum(cost) / 2
+    return sum(cost) / len(cost)
 
 
 # Share of a negative 7-day mean funding that typically (median) lasts over the next h days. Fitted on Binance

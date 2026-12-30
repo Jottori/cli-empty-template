@@ -48,7 +48,13 @@ def test_running_hour_is_not_used_and_missing_candles_are_flagged():
     t = trade()
     assert not pp.settle(t, candles(h10=(95, 80, 80)), [], DAY0 + 10 * pp.HOUR + 30 * MIN)
     t = trade()
-    assert pp.settle(t, candles(n=40), [], END) and "missing" in t["reason"]
+    for partial in (candles(n=40), candles(n=71), {}):  # wait, do not close at an old price
+        with pytest.raises(rk.DataError):
+            pp.settle(t, partial, [], END)
+    with pytest.raises(rk.DataError):
+        pp.settle(t, {}, [], END + 9 * rk.DAY)
+    assert t["status"] == "open"
+    assert pp.settle(t, candles(n=40), [], END + rk.DAY) and "missing" in t["reason"]
 
 
 class Fake:
@@ -133,3 +139,39 @@ def test_second_run_waits_its_turn_and_old_lock_is_ignored(tmp_path, capsys):
     os.utime(tmp_path / "run.lock", (0, 0))
     with pp.only_one_run(tmp_path) as after_crash:
         assert after_crash
+
+
+def test_delisted_coins_do_not_block_the_slots(monkeypatch):
+    def gone(*a):
+        raise rk.DataError("delisted")
+
+    monkeypatch.setattr(pp, "hourly", gone)
+    old = DAY0 - 900 * rk.DAY
+    j = {"runs": [], "trades": [trade(symbol=s, coin=s, day=old, time=old) for s in "VWXYZ"]}
+    pp.step(Fake(), j, DAY0 + MIN, ranking)
+    assert [t["coin"] for t in j["trades"][5:] if t["kind"] == "signal"] == ["A"]
+    assert "NOT SETTLED" in pp.report("Fake", j)
+
+
+def test_entry_uses_the_ask_side():
+    class Lopsided(Fake):
+        def book(self, c):
+            return [[(99.0, 1e6)], [(101.0, 1), (103.0, 1e6)]]
+
+    row = ranking(None, None, 0)[0][0]
+    t = pp.open_trade(Lopsided(), Fake().contracts()[0], row, DAY0, DAY0, 10_000, "signal", "p")
+    assert t["entry"] == pytest.approx(1000 / (1 + (1000 - 101) / 103))
+
+
+def test_bad_data_from_one_exchange_does_not_stop_the_other(tmp_path, monkeypatch, capsys):
+    class Bad(Fake):
+        name = "Bad"
+
+        def contracts(self):
+            raise ValueError("bad number")
+
+    monkeypatch.setattr(pp.rk, "OKX", Bad)
+    monkeypatch.setattr(pp.rk, "KuCoin", Fake)
+    monkeypatch.setattr(pp.step, "__defaults__", (lambda v, cfg, now: (v.contracts() and ranking(v, cfg, now)[0], {}),))
+    assert pp.main(["--dir", str(tmp_path)]) == 1
+    assert "ValueError" in capsys.readouterr().err and json.loads((tmp_path / "fake.json").read_text())["runs"]

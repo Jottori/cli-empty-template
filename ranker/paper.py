@@ -67,9 +67,10 @@ def settle(t, candles, funding, now):
             break
         last = close
     if out is None and now >= due:
-        expected = (due - t["time"]) // HOUR
-        seen = sum(1 for at in candles if at + HOUR <= due)
-        out = (due, last, "time" if seen >= expected else "time, candles missing")
+        complete = due - HOUR in candles and len(candles) >= (due - t["time"]) // HOUR
+        if not candles or not complete and now < due + rk.DAY:
+            raise rk.DataError("hourly candles missing")  # wait a day for them rather than close at a stale price
+        out = (due, last, "time" if complete else "time, candles missing")
     if out is None:
         return False
     end, price, reason = out
@@ -86,7 +87,7 @@ def open_trade(venue, contract, row, day, now, equity, kind, pair):
     dist = min(STOP_SIGMA * row["daily_vol"], 0.95)
     notional = equity * min(RISK / dist, MAX_POS)
     book = venue.book(contract)
-    slip = rk.slippage(book, notional)
+    slip = rk.slippage(book, notional, "buy")
     price = (book[0][0][0] + book[1][0][0]) / 2 * (1 + slip)
     return {"kind": kind, "pair": pair, "coin": row["coin"], "symbol": row["symbol"], "day": day, "time": now, "entry": price,
             "entry_slip": slip, "taker": row["taker"], "stop": price * (1 - dist), "dist": dist, "notional": notional,
@@ -141,7 +142,8 @@ def step(venue, j, now, ranking=rk.rank):
     if run["missed"]:
         log.append(f"signals {run['signals']} MISSED: {(now - today) / HOUR:.1f} h after the close, limit {WINDOW / HOUR:g} h")
         return log
-    held = {t["symbol"] for t in j["trades"] if t["status"] == "open" and t["kind"] == "signal"}
+    # a trade past its time limit that cannot be settled (say, a delisted coin) must not block a slot
+    held = {t["symbol"] for t in j["trades"] if t["status"] == "open" and t["kind"] == "signal" and now < t["day"] + HOLD_DAYS * rk.DAY}
     equity, rng = equity_of(j), random.Random(f"{venue.name}{today}")
     for r in fired:
         if len(held) >= SLOTS:
@@ -165,12 +167,17 @@ def step(venue, j, now, ranking=rk.rank):
     return log
 
 
+def late(t):
+    return time.time() * 1000 > t["day"] + (HOLD_DAYS + 1) * rk.DAY
+
+
 def report(name, j):
     done = {k: [t for t in j["trades"] if t["kind"] == k and t["status"] == "closed"] for k in ("signal", "control")}
     live = [t for t in j["trades"] if t["kind"] == "signal" and t["status"] == "open"]
     missed = sum(r["missed"] for r in j["runs"]) + sum(r.get("days_without_run", 0) for r in j["runs"])
     lines = [f"{name}: {len(j['runs'])} runs, {missed} days missed, paper equity {equity_of(j):.2f} USDT (start {START:.0f})"]
-    lines += [f"  open {t['coin']} since {iso(t['time'])}: entry {t['entry']:.6g}, stop {t['stop']:.6g}" for t in live]
+    lines += [f"  open {t['coin']} since {iso(t['time'])}: entry {t['entry']:.6g}, stop {t['stop']:.6g}"
+              + (f", NOT SETTLED since {iso(t['day'] + HOLD_DAYS * rk.DAY)}, not in the results" if late(t) else "") for t in live]
     for kind, ts in done.items():
         if ts:
             r = [t["r"] for t in ts]
@@ -240,8 +247,8 @@ def run(a):
             try:
                 for line in step(cls(), j, now):
                     print("  " + line)
-            except (RuntimeError, rk.DataError) as e:
-                print(f"  ERROR {e}; run again", file=sys.stderr)
+            except Exception as e:  # unexpected data from one exchange must not stop the other
+                print(f"  ERROR {type(e).__name__}: {e}; run again", file=sys.stderr)
                 failed = True
             save(path, j)  # settled trades are kept even if the entry part failed
         print(report(cls.name, j))

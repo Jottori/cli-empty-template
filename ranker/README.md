@@ -87,3 +87,7 @@ missed. Output goes to `journal/paper.log`. The schedule stores the path of this
 `install`: after moving either, install again. Run it on one computer only, or you get two separate journals.
 
 On macOS keep this folder outside Desktop, Documents and Downloads: background jobs may be denied access there.
+
+On Windows the task runs only while you are logged on and, by default, not on battery power; both can be changed in
+Task Scheduler. A trade that cannot be settled (for example a delisted coin) stays open, is marked `NOT SETTLED` in
+the report and is left out of the results, which can make them look better than they are.
